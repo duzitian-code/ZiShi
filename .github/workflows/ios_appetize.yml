@@ -1,0 +1,45 @@
+name: CI - iOS build and Appetize upload
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build_ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Flutter pub get
+        run: flutter pub get
+
+      - name: Build iOS IPA (no codesign)
+        run: flutter build ipa --no-codesign --export-method ad-hoc
+
+      - name: Upload ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app.ipa
+          path: build/ios/ipa/*.ipa
+
+      - name: Upload to Appetize.io
+        if: secrets.APPETIZE_API_TOKEN != ''
+        env:
+          APPETIZE_TOKEN: ${{ secrets.APPETIZE_API_TOKEN }}
+        run: |
+          set -e
+          IPA_PATH=$(ls build/ios/ipa/*.ipa | head -n 1)
+          echo "Uploading $IPA_PATH to Appetize..."
+          RESP=$(curl -s -w "\n%{http_code}" -F "file=@${IPA_PATH}" "https://api.appetize.io/v1/upload?token=${APPETIZE_TOKEN}")
+          HTTP=$(echo "$RESP" | tail -n1)
+          BODY=$(echo "$RESP" | sed '$d')
+          echo "HTTP_STATUS=$HTTP"
+          echo "BODY=$BODY"
+          echo "$BODY"
